@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="HoverZoom" Language="1033" Version="$(var.Version)"
+           Manufacturer="HoverZoom" UpgradeCode="745E9101-232E-4038-886D-6673E1BCE007">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" Platform="x64" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of HoverZoom is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/wadud-abbasi/HoverZoom" />
+    <Property Id="NOSTARTUP" Secure="yes" />
+    <Property Id="NOLAUNCH" Secure="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLFOLDER" Name="HoverZoom">
+          <Component Id="Program" Guid="F47830F2-30D3-4FA0-B8E1-B9E5362D3075" Win64="yes">
+            <File Id="HoverZoomExe" Source="build\HoverZoom.exe" />
+            <RegistryValue Root="HKCU" Key="Software\HoverZoom" Name="Version"
+                           Type="string" Value="[ProductVersion]" KeyPath="yes" />
+            <RemoveFolder Id="EmptyFolder" On="uninstall" />
+          </Component>
+          <Component Id="Startup" Guid="53C12AA0-09C2-4B3B-BBC0-CD799B6217FC" Win64="yes">
+            <Condition>NOT NOSTARTUP</Condition>
+            <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                           Name="HoverZoom" Type="string" Value="&quot;[INSTALLFOLDER]HoverZoom.exe&quot;" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="HoverZoom" Level="1">
+      <ComponentRef Id="Program" />
+      <ComponentRef Id="Startup" />
+    </Feature>
+    <Binary Id="Control" SourceFile="build\HoverZoom.exe" />
+    <CustomAction Id="StopHoverZoom" BinaryKey="Control" ExeCommand="--stop" Return="check" />
+    <CustomAction Id="InitSettings" FileKey="HoverZoomExe" ExeCommand="--init" Execute="deferred" Return="check" />
+    <CustomAction Id="StartHoverZoom" FileKey="HoverZoomExe" ExeCommand="" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="StopHoverZoom" Before="InstallValidate">Installed OR WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="InitSettings" After="InstallFiles">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="StartHoverZoom" After="InstallFinalize">NOT REMOVE~="ALL" AND NOT NOLAUNCH</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

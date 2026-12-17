@@ -1,0 +1,11 @@
+/build/
+*.tmp
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.pdb
+*.wixpdb
+*.exe
+*.msi
+/.vs/

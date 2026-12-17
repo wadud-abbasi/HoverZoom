@@ -1,0 +1,21 @@
+# Live configuration. Changes apply while idle. No restart needed.
+# Map a device button to a held key (not a tap macro) for hold mode.
+triggers = ["F13"]             # Also accepts "Ctrl+Alt+Z", "Mouse4", "VK_0x7C", etc.
+mode = "hold"                  # "hold" or "toggle"
+cancel = "Escape"              # Return to normal while zoomed
+monitor = "pointer"            # "pointer" follows the mouse, "all" spans the desktop
+prewarm = true                 # Prepare the Windows compositor at launch
+
+level = 2.0                    # Updated automatically on wheel changes
+min_level = 1.1
+max_level = 12.0
+remember = true
+wheel = true
+wheel_factor = 1.15            # Multiplier per notch
+invert_wheel = false
+
+animation_ms = 95              # 0 for instant zoom
+wheel_ms = 60
+fps = 144                      # Animation and pan update limit
+hide_cursor = false
+speed_factor = 0.5             # Fraction of Windows pointer speed, 1.0 leaves it alone

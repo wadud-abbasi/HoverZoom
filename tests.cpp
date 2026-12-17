@@ -1,0 +1,130 @@
+#define HOVERZOOM_TEST
+#include "main.cpp"
+#include <cassert>
+#include <iostream>
+#undef assert
+#define assert(expr) do { if (!(expr)) { std::cerr<<"FAIL line "<<__LINE__<<" "<<#expr<<" win32="<<GetLastError()<<"\n"; std::exit(1); } } while(false)
+
+BOOL CALLBACK collect(HMONITOR h,HDC,LPRECT,LPARAM data) {
+    reinterpret_cast<std::vector<HMONITOR>*>(data)->push_back(h);
+    return TRUE;
+}
+
+BOOL WINAPI testPosition(POINT* p) { *p={800,600}; return TRUE; }
+std::atomic<float> observed{1};
+void observeFrame(Display& display) {
+    float z=0; int x=0,y=0;
+    auto h=MonitorFromPoint({800,600},MONITOR_DEFAULTTOPRIMARY);
+    assert(display.get(h,&z,&x,&y));
+    observed=z;
+}
+
+void exerciseRenderer() {
+    cfg=parseConfig(readFile(L"hoverzoom.toml"));
+    cfg.speed=1; cfg.hide=false; cfg.remember=false;
+    consumed.reset(); active=false; dirty=false;
+    ResetEvent(redraw);
+    stopEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    auto desktop=GetThreadDesktop(GetCurrentThreadId());
+    std::thread worker([desktop](){
+        assert(SetThreadDesktop(desktop));
+        render(testPosition);
+    });
+    Sleep(1100);
+    auto level=[](){ return observed.load(); };
+    auto start=Clock::now();
+    assert(button(VK_F13,true));
+    while(level()<=1 && Clock::now()-start<std::chrono::seconds(2)) SwitchToThread();
+    double latency=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+    Sleep(160);
+    assert(level()==2);
+    assert(wheelDelta(120));
+    Sleep(130);
+    assert(level()==2.3f);
+    assert(button(VK_F13,false));
+    Sleep(180);
+    assert(level()==1);
+    SetEvent(stopEvent);
+    worker.join();
+    std::cout<<"PASS renderer, first non-identity readback in "<<latency<<" ms, wheel and release\n";
+}
+
+int main(int argc, char**) {
+    auto source=readFile(L"hoverzoom.toml");
+    cfg=parseConfig(source);
+    assert(cfg.level==2 && cfg.single && cfg.prewarm);
+    assert(parseConfig(withLevel(source,2.3)).level==2.3);
+    assert(withLevel(source,2.3).find("# Updated automatically")!=string::npos);
+    assert(binding("Ctrl + Alt + Z").matches('Z',MOD_CONTROL|MOD_ALT));
+    assert(!binding("Ctrl + Alt + Z").matches('Z',MOD_ALT));
+    assert(binding("Mouse4").vk==VK_XBUTTON1 && binding("VK_0x7c").vk==VK_F13);
+    assert(binding("F24").vk==VK_F24);
+    bool invalid=false;
+    try { parseConfig(source+"\nfoo = 0"); } catch (...) { invalid=true; }
+    assert(invalid);
+    assert(offset(-800,2)==-400 && offset(300,1.5)==100);
+    assert(eased(1,2,0)==1 && eased(2,1,1)==1);
+    redraw=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    saveEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    assert(!wheelDelta(120) && !button('Z',true));
+    assert(button(VK_F13,true) && active);
+    assert(button(VK_F13,true) && active);
+    assert(wheelDelta(120) && cfg.level==2.3 && dirty);
+    assert(wheelDelta(-120) && cfg.level==2);
+    assert(button(VK_F13,false) && !active);
+    cfg.toggle=true;
+    assert(button(VK_F13,true) && button(VK_F13,false) && active);
+    assert(button(VK_F13,true) && button(VK_F13,false) && !active);
+    button(VK_F13,true); button(VK_F13,false);
+    assert(button(VK_ESCAPE,true) && !active);
+    assert(button(VK_ESCAPE,false));
+    cfg.triggers={binding("Mouse5")};
+    assert(button(VK_XBUTTON2,true) && active);
+    for (int i=0;i<100;i++) wheelDelta(120);
+    assert(cfg.level==cfg.high);
+    cfg.invert=true;
+    for (int i=0;i<100;i++) wheelDelta(120);
+    assert(cfg.level==cfg.low);
+    std::cout<<"PASS config, hotkeys, wheel, hold/toggle, cancel, offsets\n";
+
+    // Isolated desktop for actual OS calls. Never switch the visible desktop.
+    auto name=L"HoverZoomTest"+std::to_wstring(GetCurrentProcessId());
+    auto desktop=CreateDesktopW(name.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
+    assert(desktop && SetThreadDesktop(desktop));
+    if (argc>1) {
+        exerciseRenderer();
+        return 0;
+    }
+    assert(MagInitialize());
+    Display d;
+    assert(d.get && d.set);
+    std::vector<HMONITOR> screens;
+    assert(EnumDisplayMonitors(nullptr,nullptr,collect,reinterpret_cast<LPARAM>(&screens)));
+    assert(!screens.empty());
+    assert(d.warmup(true));
+    auto start=Clock::now();
+    for (auto selected:screens) {
+        assert(d.apply(selected,2,120,160));
+        for (auto h:screens) {
+            float z=0;
+            int x=0,y=0;
+            assert(d.get(h,&z,&x,&y));
+            if (h==selected) assert(z==2 && x==120 && y==160);
+            else assert(z==1 && x==0 && y==0);
+        }
+    }
+    assert(d.reset());
+    for (auto h:screens) {
+        float z=0; int x=0,y=0;
+        assert(d.get(h,&z,&x,&y) && z==1 && x==0 && y==0);
+    }
+    std::cout<<"PASS "<<screens.size()<<" monitor switches, readbacks and reset in "
+        <<std::chrono::duration<double,std::milli>(Clock::now()-start).count()<<" ms after warmup\n";
+    assert(d.apply(nullptr,2,30,60));
+    float z=0; int x=0,y=0;
+    assert(MagGetFullscreenTransform(&z,&x,&y) && z==2 && x==30 && y==60);
+    assert(d.reset());
+    assert(MagGetFullscreenTransform(&z,&x,&y) && z==1 && x==0 && y==0);
+    assert(MagUninitialize());
+    std::cout<<"PASS desktop-wide zoom and reset\n";
+}
