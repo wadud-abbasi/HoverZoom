@@ -1,6 +1,6 @@
 # HoverZoom
 
-A native Windows x64 background utility for cursor-anchored magnification. There is no tray, settings window, lens, overlay, or desktop capture. Windows handles scaling through its desktop compositor. GPU use depends on the graphics driver and Windows session. The app does not force a GPU or use a software renderer of its own.
+A native Windows x64 background utility for cursor-anchored magnification. A blue magnifying glass in the system tray opens a compact menu. Windows scales the desktop directly, without a separate zoom window or screen capture. GPU use depends on the graphics driver and Windows session.
 
 ## Install
 
@@ -9,6 +9,10 @@ Run the x64 MSI built with the instructions below. It installs for the current u
 **Compatibility** — Pointer mode uses an undocumented Windows 11 interface tested on build 26300. Use `monitor = "all"` for the documented desktop-wide API. In testing, a Windows session refused new magnification requests after an earlier process exited without clearing its per-monitor transforms. The same build passed on a fresh, isolated desktop. A successful installation does not establish that Windows has accepted a zoom request.
 
 ## Controls
+
+Click or right-click the blue **HoverZoom** tray icon. If Windows puts it under **^** by the clock, drag it onto the taskbar to keep it visible. The menu shows the current zoom level and pointer speed. Choose a preset, switch between hold and toggle, restrict zoom to one monitor, hide the pointer, or enable wheel zoom. Opening the menu ends any active zoom.
+
+Changes are saved directly to the live TOML. **Edit hoverzoom.toml** opens it in Notepad for custom values and key bindings. **Exit HoverZoom** restores normal pointer settings and stops the app until the next launch.
 
 Hold F13 to zoom where the pointer is. Turn the wheel to change the level, then release to zoom out. Escape cancels zoom. The default level is 2×. Wheel input passes to other apps when zoom is off.
 
@@ -46,7 +50,7 @@ Use x64 MSVC with the Windows SDK and Visual Studio Build Tools. The [toml++ 3.4
 .\install.ps1
 ```
 
-`package.ps1` builds the executable, downloads the pinned WiX 3.14.1 build tools, checks the archive's SHA-256 and creates `build\HoverZoom-0.1.0-x64.msi`. Run `build.cmd` alone to build only the executable. Tests use a temporary, noninteractive desktop for native transforms. They assume Windows supports per-monitor zoom and the checked-in defaults are intact.
+`package.ps1` builds the executable, downloads the pinned WiX 3.14.1 build tools, checks the archive's SHA-256 and creates `build\HoverZoom-0.2.0-x64.msi`. Run `build.cmd` alone to build only the executable. Tests use a temporary, noninteractive desktop for native transforms. They assume Windows supports per-monitor zoom and the checked-in defaults are intact. With HoverZoom running, `build\tests.exe tray` checks that Explorer reports its tray icon.
 
 `install.ps1` runs the most recently built MSI. Use `-NoStartup` or `-NoLaunch` to opt out of automatic startup or immediate launch. Run `package.ps1` again after editing source files.
 
@@ -62,7 +66,8 @@ Use `--stop` for a clean exit. This explicitly restores the transform, speed and
 ## Implementation notes
 
 - main.cpp uses low-level input hooks, a dedicated renderer and a separate settings worker. A button edge wakes the renderer immediately. Cubic easing begins with a visible step. Panning uses the physical pointer position and the offset p × (1 − 1/zoom). A high-resolution waitable timer paces updates.
-- config.h validates settings and replaces only the level token in a temporary file before a same-directory rename. Save manual edits while zoom is idle.
+- tray.h uses a hidden Win32 message recipient on its own thread to handle menu clicks and restore the icon after Explorer restarts.
+- config.h validates settings and replaces only changed TOML values in a temporary file before a same-directory rename. Save manual edits while zoom is idle.
 - display.h uses the [Windows full-screen API](https://learn.microsoft.com/windows/win32/api/magnification/nf-magnification-magsetfullscreentransform) for all screens. Pointer mode uses newer Windows 11 functions identified via Microsoft symbols for Magnification.dll. The ordinal interface is undocumented and may change. Unsupported builds fail closed without switching to desktop-wide zoom. There is no overlay fallback.
 - Avoid running a second magnifier. Windows can reject magnification requests even after another process has exited. If a clean restart still reports a declined transform in hoverzoom.log, signing out of Windows and back in creates a fresh desktop. Elevated apps and the secure desktop may not deliver input to standard-user hooks.
 - Inspired by [better-magnifier](https://github.com/kaikimax/better-magnifier). This implementation uses original C++ code.

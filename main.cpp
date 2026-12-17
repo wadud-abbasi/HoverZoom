@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <bitset>
+#include <map>
 #include "config.h"
 #include "display.h"
 
@@ -19,6 +20,8 @@ std::mutex stateLock, logLock;
 Config cfg;
 std::bitset<256> consumed;
 bool active=false, dirty=false;
+std::map<string,string> menuEdits;
+std::atomic<bool> menuOpen{false}, configError{false}, zoomError{false};
 unsigned long long revision=0;
 std::atomic<bool> tracking{false};
 
@@ -49,7 +52,7 @@ bool button(int key, bool pressed) {
         }
         return true;
     }
-    if (!pressed) return false;
+    if (!pressed || menuOpen) return false;
     auto match=[&](const Binding& b){
         return b.vk==key && b.matches(key,b.mods?modifiers():0);
     };
@@ -110,34 +113,41 @@ void settingsWorker(string known) {
         try {
             double level;
             bool pending;
+            std::map<string,string> edits;
             unsigned long long serial;
             {
                 std::lock_guard guard(stateLock);
                 level=cfg.level; pending=dirty; serial=revision;
+                edits=menuEdits;
             }
-            if (stopping && !pending) return;
+            if (stopping && !pending && edits.empty()) return;
             string disk=readFile(file);
-            if (pending) {
+            if (pending || !edits.empty()) {
                 auto current=parseConfig(disk);
-                if (current.remember && current.level==parseConfig(known).level) {
-                    auto updated=withLevel(disk,std::clamp(level,current.low,current.high));
-                    if (disk!=updated) saveLevel(file,disk,updated);
-                    if (disk==known) known=updated;
-                    disk=updated;
-                }
+                auto updated=disk;
+                for (const auto& [key,value]:edits)
+                    updated=withSetting(std::move(updated),key.c_str(),value);
+                if (pending && current.remember && current.level==parseConfig(known).level)
+                    updated=withLevel(std::move(updated),std::clamp(level,current.low,current.high));
+                parseConfig(updated);
+                if (disk!=updated) saveConfig(file,disk,updated);
+                if (disk==known) known=updated;
+                disk=updated;
                 std::lock_guard guard(stateLock);
-                if (revision==serial) dirty=false;
+                if (revision==serial) { dirty=false; menuEdits.clear(); }
             }
             if (disk!=known) {
                 auto next=parseConfig(disk);
                 std::lock_guard guard(stateLock);
-                if (!active && !dirty && consumed.none() && revision==serial) {
+                if (!active && !dirty && menuEdits.empty() && consumed.none() && revision==serial) {
                     cfg=std::move(next);
                     known=disk;
                 }
             }
             error.clear();
+            configError=false;
         } catch (const std::exception& e) {
+            configError=true;
             if (error!=e.what()) { error=e.what(); report(e.what()); }
         }
         if (stopping) return;
@@ -258,6 +268,7 @@ void render(ReadCursor cursorPosition) {
         int nx=offset(p.x,value),ny=offset(p.y,value);
         if (value!=zoom || x!=nx || y!=ny || previous!=h) {
             if (!display.apply(h,float(value),nx,ny)) {
+                zoomError=true;
                 report("Windows declined the zoom transform. Check monitor mode and other magnifiers.");
                 display.reset();
                 pointer.restore();
@@ -268,6 +279,7 @@ void render(ReadCursor cursorPosition) {
                 active=false;
                 continue;
             }
+            zoomError=false;
             x=nx; y=ny; zoom=value; previous=h;
 #ifdef HOVERZOOM_TEST
             observeFrame(display);
@@ -290,6 +302,7 @@ void render(ReadCursor cursorPosition) {
     SetEvent(stopEvent);
 }
 
+#include "tray.h"
 #ifndef HOVERZOOM_TEST
 // Keep the editable TOML outside Windows Installer's file ownership. Never
 // overwrite a user's existing settings on reinstall, repair or upgrade.
@@ -349,6 +362,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int) {
     if (!kb || !ms) { report("Failed to register input hooks"); return 5; }
     std::thread renderer(render,GetCursorPos);
     std::thread writer(settingsWorker,source);
+    std::thread notification(tray::run,instance);
     while (MsgWaitForMultipleObjects(1,&stopEvent,FALSE,INFINITE,QS_ALLINPUT)==WAIT_OBJECT_0+1) {
         MSG msg;
         while (PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)) {
@@ -357,7 +371,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int) {
         }
     }
     UnhookWindowsHookEx(kb); UnhookWindowsHookEx(ms);
-    renderer.join(); writer.join();
+    SetEvent(stopEvent);
+    if (HWND owner=tray::window.load()) PostMessageW(owner,WM_CANCELMODE,0,0);
+    notification.join(); renderer.join(); writer.join();
     CloseHandle(saveEvent); CloseHandle(redraw); CloseHandle(stopEvent);
     CloseHandle(instanceLock);
     return 0;

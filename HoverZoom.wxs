@@ -8,6 +8,8 @@
                   DowngradeErrorMessage="A newer version of HoverZoom is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="HoverZoomIcon.exe" SourceFile="HoverZoom.ico" />
+    <Property Id="ARPPRODUCTICON" Value="HoverZoomIcon.exe" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/wadud-abbasi/HoverZoom" />
     <Property Id="NOSTARTUP" Secure="yes" />
     <Property Id="NOLAUNCH" Secure="yes" />

@@ -122,23 +122,34 @@ inline string readFile(const fs::path& path) {
     return string(std::istreambuf_iterator<char>(f),{});
 }
 
-// Replace just the numeric token, keeping user formatting, comments and CRLF.
-inline string withLevel(string data, double level) {
+// Replace only the selected value. TOML source columns count UTF-8 code points.
+inline string withSetting(string data, const char* key, const string& value) {
     auto table=toml::parse(data);
-    auto src=table.at("level").source();
-    size_t pos=0;
-    for (unsigned i=1;i<src.begin.line;++i) pos=data.find('\n',pos)+1;
-    if (pos==0 && data.compare(0,3,"\xEF\xBB\xBF")==0) pos=3;
-    pos+=src.begin.column-1;
+    auto src=table.at(key).source();
+    auto index=[&](toml::source_position point) {
+        size_t pos=data.compare(0,3,"\xEF\xBB\xBF")==0 ? 3 : 0;
+        for (unsigned i=1;i<point.line;++i) pos=data.find('\n',pos)+1;
+        for (unsigned i=1;i<point.column;++i) {
+            ++pos;
+            while (pos<data.size() && (data[pos]&0xc0)==0x80) ++pos;
+        }
+        return pos;
+    };
+    const auto start=index(src.begin);
+    data.replace(start,index(src.end)-start,value);
+    return data;
+}
+
+inline string withLevel(string data, double level) {
     char buf[48];
     auto conv=std::to_chars(buf,buf+sizeof(buf),level,std::chars_format::general,12);
-    data.replace(pos,src.end.column-src.begin.column,buf,conv.ptr-buf);
+    data=withSetting(std::move(data),"level",string(buf,conv.ptr));
     auto check=parseConfig(data);
     if (std::abs(check.level-level)>1e-8) throw std::runtime_error("Level write failed validation");
     return data;
 }
 
-inline void saveLevel(const fs::path& path, const string& before, const string& after) {
+inline void saveConfig(const fs::path& path, const string& before, const string& after) {
     auto tmp=path;
     tmp+=L".tmp";
     {

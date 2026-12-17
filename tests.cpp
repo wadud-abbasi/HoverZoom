@@ -49,7 +49,57 @@ void exerciseRenderer() {
     std::cout<<"PASS renderer, first non-identity readback in "<<latency<<" ms, wheel and release\n";
 }
 
-int main(int argc, char**) {
+void testMenu(const string& source) {
+    cfg=parseConfig(source);
+    HMENU menu=tray::makeMenu(cfg);
+    assert(menu && GetMenuItemCount(menu)==12);
+    assert(GetMenuState(menu,tray::Hold,MF_BYCOMMAND)&MF_CHECKED);
+    assert(GetMenuState(menu,tray::PointerOnly,MF_BYCOMMAND)&MF_CHECKED);
+    assert(GetMenuState(GetSubMenu(menu,0),tray::Level+2,MF_BYCOMMAND)&MF_CHECKED);
+    assert(GetMenuState(GetSubMenu(menu,1),tray::Speed+1,MF_BYCOMMAND)&MF_CHECKED);
+    DestroyMenu(menu);
+    file=fs::path("build")/("menu-"+std::to_string(GetCurrentProcessId())+".toml");
+    auto initial=string("# Custom settings\n")+source;
+    { std::ofstream f(file,std::ios::binary); f<<initial; }
+    stopEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    std::thread writer(settingsWorker,initial);
+    tray::change(tray::Toggle);
+    tray::change(tray::PointerOnly);
+    tray::change(tray::Hide);
+    tray::change(tray::Wheel);
+    tray::change(tray::Speed+2);
+    tray::change(tray::Level+4);
+    SetEvent(stopEvent);
+    writer.join();
+    auto result=readFile(file);
+    auto saved=parseConfig(result);
+    assert(saved.toggle && !saved.single && saved.hide && !saved.wheel);
+    assert(saved.level==3 && saved.speed==0.75);
+    assert(result.find("# Custom settings\n")==0 && result.find("# Updated automatically")!=string::npos);
+    assert(saved.triggers[0].vk==VK_F13 && saved.duration==95);
+    assert(!configError && menuEdits.empty());
+    menu=tray::makeMenu(saved);
+    assert(GetMenuState(menu,tray::Toggle,MF_BYCOMMAND)&MF_CHECKED);
+    assert(GetMenuState(menu,tray::Hide,MF_BYCOMMAND)&MF_CHECKED);
+    DestroyMenu(menu);
+    fs::remove(file);
+    CloseHandle(stopEvent);
+    cfg=parseConfig(source);
+    std::cout<<"PASS tray menus, checked states, persisted settings and comments\n";
+}
+
+int main(int argc, char** argv) {
+    if (argc>1 && string(argv[1])=="tray") {
+        HWND owner=FindWindowW(tray::className,nullptr);
+        assert(owner && !IsWindowVisible(owner));
+        NOTIFYICONIDENTIFIER icon{sizeof(icon),owner,tray::iconId,{}};
+        RECT r{};
+        auto hr=Shell_NotifyIconGetRect(&icon,&r);
+        std::cout<<"Tray query "<<std::hex<<hr<<std::dec<<" at "<<r.left<<","<<r.top
+                 <<" size "<<r.right-r.left<<"x"<<r.bottom-r.top<<"\n";
+        assert(SUCCEEDED(hr));
+        return 0;
+    }
     auto source=readFile(L"hoverzoom.toml");
     cfg=parseConfig(source);
     assert(cfg.level==2 && cfg.single && cfg.prewarm);
@@ -66,6 +116,7 @@ int main(int argc, char**) {
     assert(eased(1,2,0)==1 && eased(2,1,1)==1);
     redraw=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     saveEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    testMenu(source);
     assert(!wheelDelta(120) && !button('Z',true));
     assert(button(VK_F13,true) && active);
     assert(button(VK_F13,true) && active);
