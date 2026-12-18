@@ -52,7 +52,9 @@ void exerciseRenderer() {
 void testMenu(const string& source) {
     cfg=parseConfig(source);
     HMENU menu=tray::makeMenu(cfg);
-    assert(menu && GetMenuItemCount(menu)==12);
+    assert(menu && GetMenuItemCount(menu)==13);
+    assert(GetMenuItemID(menu,GetMenuItemCount(menu)-2)==tray::Restart);
+    assert(GetMenuItemID(menu,GetMenuItemCount(menu)-1)==tray::Exit);
     assert(GetMenuState(menu,tray::Hold,MF_BYCOMMAND)&MF_CHECKED);
     assert(GetMenuState(menu,tray::PointerOnly,MF_BYCOMMAND)&MF_CHECKED);
     assert(GetMenuState(GetSubMenu(menu,0),tray::Level+2,MF_BYCOMMAND)&MF_CHECKED);
@@ -69,7 +71,8 @@ void testMenu(const string& source) {
     tray::change(tray::Wheel);
     tray::change(tray::Speed+2);
     tray::change(tray::Level+4);
-    SetEvent(stopEvent);
+    tray::command(nullptr,tray::Restart);
+    assert(tray::restartRequested && WaitForSingleObject(stopEvent,0)==WAIT_OBJECT_0);
     writer.join();
     auto result=readFile(file);
     auto saved=parseConfig(result);
@@ -78,6 +81,8 @@ void testMenu(const string& source) {
     assert(result.find("# Custom settings\n")==0 && result.find("# Updated automatically")!=string::npos);
     assert(saved.triggers[0].vk==VK_F13 && saved.duration==95);
     assert(!configError && menuEdits.empty());
+    tray::command(nullptr,tray::Exit);
+    assert(!tray::restartRequested);
     menu=tray::makeMenu(saved);
     assert(GetMenuState(menu,tray::Toggle,MF_BYCOMMAND)&MF_CHECKED);
     assert(GetMenuState(menu,tray::Hide,MF_BYCOMMAND)&MF_CHECKED);
@@ -89,6 +94,24 @@ void testMenu(const string& source) {
 }
 
 int main(int argc, char** argv) {
+    if (argc>1 && string(argv[1])=="restart") {
+        HWND owner=FindWindowW(tray::className,nullptr);
+        assert(owner);
+        DWORD pid=0;
+        GetWindowThreadProcessId(owner,&pid);
+        HANDLE old=OpenProcess(SYNCHRONIZE,FALSE,pid);
+        assert(old && PostMessageW(owner,WM_COMMAND,tray::Restart,0));
+        assert(WaitForSingleObject(old,5000)==WAIT_OBJECT_0);
+        CloseHandle(old);
+        DWORD replacement=0;
+        for (int i=0; i<100 && !replacement; ++i) {
+            Sleep(50);
+            if (auto next=FindWindowW(tray::className,nullptr)) GetWindowThreadProcessId(next,&replacement);
+        }
+        assert(replacement && replacement!=pid);
+        std::cout<<"PASS HoverZoom restart from PID "<<pid<<" to "<<replacement<<"\n";
+        return 0;
+    }
     if (argc>1 && string(argv[1])=="tray") {
         HWND owner=FindWindowW(tray::className,nullptr);
         assert(owner && !IsWindowVisible(owner));

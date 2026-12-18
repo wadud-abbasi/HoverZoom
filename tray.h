@@ -8,8 +8,9 @@ constexpr UINT callback=WM_APP+10, iconId=1;
 constexpr wchar_t className[]=L"HoverZoom.Notification";
 constexpr int levels[]={125,150,200,250,300,400,600,800,1200};
 constexpr int speeds[]={25,50,75,100};
-enum Command : UINT { Hold=1, Toggle, PointerOnly, Hide, Wheel, Edit, Exit, Level=100, Speed=200 };
+enum Command : UINT { Hold=1, Toggle, PointerOnly, Hide, Wheel, Edit, Restart, Exit, Level=100, Speed=200 };
 std::atomic<HWND> window{nullptr};
+bool restartRequested=false; // Read by the main thread only after joining this thread.
 
 std::wstring label(double value, const wchar_t* unit) {
     std::wostringstream out;
@@ -50,6 +51,7 @@ HMENU makeMenu(const Config& c) {
     row(Wheel,L"&Scroll to zoom",c.wheel);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     row(Edit,L"&Edit hoverzoom.toml");
+    row(Restart,L"&Restart HoverZoom");
     row(Exit,L"E&xit HoverZoom");
     return menu;
 }
@@ -105,17 +107,23 @@ void showMenu(HWND owner,POINT p) {
     }
     auto menu=makeMenu(snapshot);
     SetForegroundWindow(owner);
-    auto id=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON|
+    TrackPopupMenuEx(menu,TPM_RIGHTBUTTON|
         TPM_RIGHTALIGN|TPM_BOTTOMALIGN,p.x,p.y,owner,nullptr);
     DestroyMenu(menu);
     PostMessageW(owner,WM_NULL,0,0);
+    menuOpen=false;
+}
+
+void command(HWND owner,UINT id) {
     if (id==Edit) {
         auto arg=L"\""+file.wstring()+L"\"";
         if (INT_PTR(ShellExecuteW(owner,L"open",L"notepad.exe",arg.c_str(),nullptr,SW_SHOWNORMAL))<=32)
             report("Unable to open hoverzoom.toml in Notepad");
-    } else if (id==Exit) SetEvent(stopEvent);
+    } else if (id==Restart || id==Exit) {
+        restartRequested=id==Restart;
+        SetEvent(stopEvent);
+    }
     else if (id) change(id);
-    menuOpen=false;
 }
 
 NOTIFYICONDATAW info{};
@@ -129,6 +137,10 @@ void addIcon(HWND owner) {
     } else SetTimer(owner,1,2500,nullptr);
 }
 LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
+    if (msg==WM_COMMAND && !l && !HIWORD(w)) {
+        command(hwnd,LOWORD(w));
+        return 0;
+    }
     if (msg==callback) {
         auto event=LOWORD(l);
         if (event==WM_CONTEXTMENU || event==NIN_SELECT || event==NIN_KEYSELECT)

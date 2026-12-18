@@ -376,6 +376,19 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int) {
     notification.join(); renderer.join(); writer.join();
     CloseHandle(saveEvent); CloseHandle(redraw); CloseHandle(stopEvent);
     CloseHandle(instanceLock);
+    // Release the tray, hooks and single-instance mutex before starting a replacement.
+    if (tray::restartRequested) {
+        STARTUPINFOW startup{};
+        startup.cb=sizeof(startup);
+        PROCESS_INFORMATION child{};
+        std::wstring commandLine=L"\""+std::wstring(path)+L"\"";
+        if (!CreateProcessW(path,commandLine.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child)) {
+            report("Could not restart HoverZoom");
+            return 7;
+        }
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
     return 0;
 }
 #endif
