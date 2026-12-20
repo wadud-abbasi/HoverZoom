@@ -8,7 +8,7 @@ constexpr UINT callback=WM_APP+10, iconId=1;
 constexpr wchar_t className[]=L"HoverZoom.Notification";
 constexpr int levels[]={125,150,200,250,300,400,600,800,1200};
 constexpr int speeds[]={25,50,75,100};
-enum Command : UINT { Hold=1, Toggle, PointerOnly, Hide, Wheel, Edit, Restart, Exit, Level=100, Speed=200 };
+enum Command : UINT { Hold=1, Toggle, PointerOnly, Hide, Wheel, Edit, Restart, Exit, LockPosition, Level=100, Speed=200 };
 std::atomic<HWND> window{nullptr};
 bool restartRequested=false; // Read by the main thread only after joining this thread.
 
@@ -47,10 +47,11 @@ HMENU makeMenu(const Config& c) {
     CheckMenuRadioItem(menu,Hold,Toggle,c.toggle?Toggle:Hold,MF_BYCOMMAND);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     row(PointerOnly,L"Only zoom &monitor under pointer",c.single);
+    row(LockPosition,L"&Lock zoom position",c.lockPosition);
     row(Hide,L"Hide &pointer while zoomed",c.hide);
     row(Wheel,L"&Scroll to zoom",c.wheel);
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
-    row(Edit,L"&Edit hoverzoom.toml");
+    row(Edit,L"&Edit Configurations");
     row(Restart,L"&Restart HoverZoom");
     row(Exit,L"E&xit HoverZoom");
     return menu;
@@ -75,7 +76,8 @@ void change(UINT id) {
     } else if (id==PointerOnly) {
         cfg.single=!cfg.single;
         menuEdits["monitor"]=cfg.single?"\"pointer\"":"\"all\"";
-    } else if (id==Hide) flip("hide_cursor",cfg.hide);
+    } else if (id==LockPosition) flip("lock_position",cfg.lockPosition);
+    else if (id==Hide) flip("hide_cursor",cfg.hide);
     else if (id==Wheel) flip("wheel",cfg.wheel);
     else if (id>=Level && id<Level+std::size(levels)) {
         double value=levels[id-Level]/100.0;

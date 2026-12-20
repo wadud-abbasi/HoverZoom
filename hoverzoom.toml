@@ -4,6 +4,7 @@ triggers = ["F13"]             # Also accepts "Ctrl+Alt+Z", "Mouse4", "VK_0x7C",
 mode = "hold"                  # "hold" or "toggle"
 cancel = "Escape"              # Return to normal while zoomed
 monitor = "pointer"            # "pointer" follows the mouse, "all" spans the desktop
+lock_position = false          # Keep the initial zoom point fixed while the mouse moves
 prewarm = true                 # Prepare the Windows compositor at launch
 
 level = 2.0                    # Updated automatically on wheel changes

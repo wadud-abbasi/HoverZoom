@@ -12,7 +12,9 @@ Run the x64 MSI built with the instructions below. It installs for the current u
 
 Click or right-click the blue **HoverZoom** tray icon. If Windows puts it under **^** by the clock, drag it onto the taskbar to keep it visible. The menu shows the current zoom level and pointer speed. Choose a preset, switch between hold and toggle, restrict zoom to one monitor, hide the pointer, or enable wheel zoom. Opening the menu ends any active zoom.
 
-Changes are saved directly to the live TOML. **Edit hoverzoom.toml** opens it in Notepad for custom values and key bindings. **Restart HoverZoom** saves pending changes, restores the pointer and relaunches the app with the current TOML. It leaves your Windows session running. **Exit HoverZoom** stops the app until the next launch.
+**Lock zoom position** keeps the view fixed where you started zooming. The mouse can move freely, and wheel zoom stays anchored to that original point. Each activation picks a new point. Leave this option unchecked for the view to follow the pointer.
+
+Changes are saved directly to the live TOML. **Edit Configurations** opens it in Notepad for custom values and key bindings. **Restart HoverZoom** saves pending changes, restores the pointer and relaunches the app with the current TOML. It leaves your Windows session running. **Exit HoverZoom** stops the app until the next launch.
 
 Hold F13 to zoom where the pointer is. Turn the wheel to change the level, then release to zoom out. Escape cancels zoom. The default level is 2×. Wheel input passes to other apps when zoom is off.
 
@@ -28,6 +30,7 @@ Edit `%LOCALAPPDATA%\HoverZoom\hoverzoom.toml`. The [default TOML](hoverzoom.tom
 | mode | `"hold"` or `"toggle"`. Repeated key-downs are ignored. Wheel changes the level whenever zoom is active. |
 | cancel | Emergency return to 1×. Use a different key from every trigger. |
 | monitor | `"pointer"` follows the mouse, restoring the previously selected monitor. `"all"` magnifies the full desktop. |
+| lock_position | Default `false`. Set to `true` to keep the initial zoom point and monitor fixed. Older configurations default to unlocked until you change this option. |
 | prewarm | Submit the smallest float step above 1× and restore immediately at startup, moving Windows initialization off the first press. |
 | level, min_level, max_level | Starting/current level and limits from 1 through 64. A minimum above 1 keeps a saved level visibly zoomed. |
 | remember | Save wheel changes to level. Rapid changes may be combined. With false, the new level lasts until restart or configuration reload. |
@@ -50,7 +53,7 @@ Use x64 MSVC with the Windows SDK and Visual Studio Build Tools. The [toml++ 3.4
 .\install.ps1
 ```
 
-`package.ps1` builds the executable, downloads the pinned WiX 3.14.1 build tools, checks the archive's SHA-256 and creates `build\HoverZoom-0.2.1-x64.msi`. Run `build.cmd` alone to build only the executable. Tests use a temporary, noninteractive desktop for native transforms. They assume Windows supports per-monitor zoom and the checked-in defaults are intact. With HoverZoom running, `build\tests.exe tray` checks that Explorer reports its tray icon. The optional `build\tests.exe restart` invokes the tray's restart command and checks for a new process.
+`package.ps1` builds the executable, downloads the pinned WiX 3.14.1 build tools, checks the archive's SHA-256 and creates `build\HoverZoom-0.2.2-x64.msi`. Run `build.cmd` alone to build only the executable. Tests use a temporary, noninteractive desktop for native transforms. They assume Windows supports per-monitor zoom and the checked-in defaults are intact. With HoverZoom running, `build\tests.exe tray` checks that Explorer reports its tray icon. The optional `build\tests.exe restart` invokes the tray's restart command and checks for a new process.
 
 `install.ps1` runs the most recently built MSI. Use `-NoStartup` or `-NoLaunch` to opt out of automatic startup or immediate launch. Run `package.ps1` again after editing source files.
 

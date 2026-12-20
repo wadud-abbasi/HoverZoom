@@ -205,7 +205,8 @@ void render(ReadCursor cursorPosition) {
     Pointer pointer;
     double zoom=1,from=1,target=1,ms=0;
     auto start=Clock::now(),next=start;
-    bool on=false, moving=false;
+    bool on=false, moving=false, locked=false;
+    POINT anchor{};
     int x=0,y=0;
     HMONITOR previous=nullptr;
     while (timer) {
@@ -223,7 +224,10 @@ void render(ReadCursor cursorPosition) {
             requested=active; z=requested?cfg.level:1;
             duration=cfg.duration; wheelMs=cfg.wheelMs; fps=cfg.fps;
             hide=cfg.hide; speed=cfg.speed;
-            if (requested) single=cfg.single;
+            if (requested && !on) {
+                single=cfg.single;
+                locked=cfg.lockPosition;
+            }
         }
         auto now=Clock::now();
         bool changed=on!=requested;
@@ -238,7 +242,7 @@ void render(ReadCursor cursorPosition) {
             from=zoom; target=z; ms=changed?duration:wheelMs;
             start=now;
             on=requested;
-            tracking=on;
+            tracking=on && !locked;
         }
         double elapsed=std::chrono::duration<double,std::milli>(now-start).count();
         // Submit a visible first step immediately instead of waiting out a frame.
@@ -246,7 +250,7 @@ void render(ReadCursor cursorPosition) {
         double value=eased(from,target,t);
         moving=t<1 && from!=target;
         POINT p{};
-        if (value!=1 && !cursorPosition(&p)) {
+        if ((value!=1 || on) && !cursorPosition(&p)) {
             display.reset();
             pointer.restore();
             tracking=false;
@@ -256,6 +260,10 @@ void render(ReadCursor cursorPosition) {
             active=false; consumed.reset();
             continue;
         }
+        // Save desktop coordinates before converting to monitor-relative pixels.
+        // Wheel zoom and the release animation use the same anchor.
+        if (changed && on) anchor=p;
+        if (locked) p=anchor;
         HMONITOR h=nullptr;
         if (single && value!=1) {
             h=MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST);

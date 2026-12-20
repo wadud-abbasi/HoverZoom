@@ -63,7 +63,7 @@ inline Binding binding(string name) {
 struct Config {
     std::vector<Binding> triggers;
     Binding cancel;
-    bool toggle, remember, wheel, invert, hide, single, prewarm;
+    bool toggle, remember, wheel, invert, hide, single, prewarm, lockPosition;
     double level, low, high, factor, speed;
     int duration, wheelMs, fps;
 };
@@ -99,6 +99,7 @@ inline Config parseConfig(const string& data) {
     auto scope=t["monitor"].value_or(string{});
     if (scope!="pointer" && scope!="all") bad("monitor");
     c.single=scope=="pointer";
+    c.lockPosition=t.contains("lock_position") && flag("lock_position");
     c.prewarm=flag("prewarm");
     c.remember=flag("remember");
     c.wheel=flag("wheel");
@@ -112,7 +113,7 @@ inline Config parseConfig(const string& data) {
     c.duration=integer("animation_ms",0,2000);
     c.wheelMs=integer("wheel_ms",0,2000);
     c.fps=integer("fps",30,500);
-    if (t.size()!=17) bad("unexpected key");
+    if (t.size()!=(t.contains("lock_position")?18u:17u)) bad("unexpected key");
     return c;
 }
 
@@ -125,6 +126,12 @@ inline string readFile(const fs::path& path) {
 // Replace only the selected value. TOML source columns count UTF-8 code points.
 inline string withSetting(string data, const char* key, const string& value) {
     auto table=toml::parse(data);
+    // Older installations have no lock_position entry. Add it on first use.
+    if (!table.contains(key) && std::string_view(key)=="lock_position") {
+        const char* newline=data.find("\r\n")==string::npos ? "\n" : "\r\n";
+        if (!data.empty() && data.back()!='\n') data+=newline;
+        return data+"lock_position = "+value+newline;
+    }
     auto src=table.at(key).source();
     auto index=[&](toml::source_position point) {
         size_t pos=data.compare(0,3,"\xEF\xBB\xBF")==0 ? 3 : 0;

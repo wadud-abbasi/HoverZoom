@@ -10,12 +10,16 @@ BOOL CALLBACK collect(HMONITOR h,HDC,LPRECT,LPARAM data) {
     return TRUE;
 }
 
-BOOL WINAPI testPosition(POINT* p) { *p={800,600}; return TRUE; }
+std::atomic<LONG> cursorX{800};
+BOOL WINAPI testPosition(POINT* p) { *p={cursorX.load(),600}; return TRUE; }
 std::atomic<float> observed{1};
+std::atomic<int> observedX{0};
 void observeFrame(Display& display) {
     float z=0; int x=0,y=0;
     auto h=MonitorFromPoint({800,600},MONITOR_DEFAULTTOPRIMARY);
-    assert(display.get(h,&z,&x,&y));
+    if (display.global) assert(MagGetFullscreenTransform(&z,&x,&y));
+    else assert(display.get(h,&z,&x,&y));
+    observedX=x;
     observed=z;
 }
 
@@ -37,13 +41,51 @@ void exerciseRenderer() {
     while(level()<=1 && Clock::now()-start<std::chrono::seconds(2)) SwitchToThread();
     double latency=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     Sleep(160);
-    assert(level()==2);
+    assert(level()==2 && observedX==400 && tracking);
+    cursorX=600;
+    SetEvent(redraw);
+    Sleep(70);
+    assert(observedX==300);
     assert(wheelDelta(120));
     Sleep(130);
     assert(level()==2.3f);
     assert(button(VK_F13,false));
     Sleep(180);
     assert(level()==1);
+    for (bool single : {true,false}) {
+        {
+            std::lock_guard guard(stateLock);
+            cfg.single=single;
+            cfg.lockPosition=true;
+            cfg.level=2;
+            cfg.toggle=!single;
+        }
+        cursorX=800;
+        assert(button(VK_F13,true));
+        if (!single) assert(button(VK_F13,false));
+        Sleep(170);
+        assert(level()==2 && observedX==400 && !tracking);
+        cursorX=600;
+        SetEvent(redraw);
+        Sleep(80);
+        assert(observedX==400);
+        assert(wheelDelta(120));
+        Sleep(120);
+        assert(level()==2.3f && observedX==offset(800,2.3));
+        if (!single) assert(button(VK_F13,true));
+        assert(button(VK_F13,false));
+        Sleep(160);
+        assert(level()==1);
+        // A fresh activation must pick up the new mouse position.
+        assert(button(VK_F13,true));
+        Sleep(160);
+        assert(observedX==offset(600,2.3));
+        assert(button(VK_F13,false));
+        if (!single) { assert(button(VK_F13,true)); assert(button(VK_F13,false)); }
+        Sleep(160);
+        assert(level()==1);
+    }
+    std::cout<<"PASS pointer following, fixed zoom, wheel anchoring and fresh anchors in both monitor modes\n";
     SetEvent(stopEvent);
     worker.join();
     std::cout<<"PASS renderer, first non-identity readback in "<<latency<<" ms, wheel and release\n";
@@ -52,7 +94,17 @@ void exerciseRenderer() {
 void testMenu(const string& source) {
     cfg=parseConfig(source);
     HMENU menu=tray::makeMenu(cfg);
-    assert(menu && GetMenuItemCount(menu)==13);
+    assert(menu && GetMenuItemCount(menu)==14);
+    wchar_t caption[64]{};
+    assert(GetMenuStringW(menu,tray::Edit,caption,64,MF_BYCOMMAND));
+    assert(std::wstring(caption)==L"&Edit Configurations");
+    assert(!cfg.lockPosition && !(GetMenuState(menu,tray::LockPosition,MF_BYCOMMAND)&MF_CHECKED));
+    auto legacy=source;
+    auto pos=legacy.find("lock_position =");
+    assert(pos!=string::npos);
+    legacy.erase(pos,legacy.find('\n',pos)+1-pos);
+    assert(!parseConfig(legacy).lockPosition);
+    assert(parseConfig(withSetting(legacy,"lock_position","true")).lockPosition);
     assert(GetMenuItemID(menu,GetMenuItemCount(menu)-2)==tray::Restart);
     assert(GetMenuItemID(menu,GetMenuItemCount(menu)-1)==tray::Exit);
     assert(GetMenuState(menu,tray::Hold,MF_BYCOMMAND)&MF_CHECKED);
@@ -67,6 +119,7 @@ void testMenu(const string& source) {
     std::thread writer(settingsWorker,initial);
     tray::change(tray::Toggle);
     tray::change(tray::PointerOnly);
+    tray::change(tray::LockPosition);
     tray::change(tray::Hide);
     tray::change(tray::Wheel);
     tray::change(tray::Speed+2);
@@ -76,7 +129,7 @@ void testMenu(const string& source) {
     writer.join();
     auto result=readFile(file);
     auto saved=parseConfig(result);
-    assert(saved.toggle && !saved.single && saved.hide && !saved.wheel);
+    assert(saved.toggle && !saved.single && saved.hide && !saved.wheel && saved.lockPosition);
     assert(saved.level==3 && saved.speed==0.75);
     assert(result.find("# Custom settings\n")==0 && result.find("# Updated automatically")!=string::npos);
     assert(saved.triggers[0].vk==VK_F13 && saved.duration==95);
@@ -86,6 +139,7 @@ void testMenu(const string& source) {
     menu=tray::makeMenu(saved);
     assert(GetMenuState(menu,tray::Toggle,MF_BYCOMMAND)&MF_CHECKED);
     assert(GetMenuState(menu,tray::Hide,MF_BYCOMMAND)&MF_CHECKED);
+    assert(GetMenuState(menu,tray::LockPosition,MF_BYCOMMAND)&MF_CHECKED);
     DestroyMenu(menu);
     fs::remove(file);
     CloseHandle(stopEvent);
