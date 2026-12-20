@@ -4,19 +4,23 @@ A native Windows x64 background utility for cursor-anchored magnification. A blu
 
 ## Install
 
-Run the x64 MSI built with the instructions below. It installs for the current user in `%LOCALAPPDATA%\HoverZoom`, starts HoverZoom and registers it for sign-in. To remove it, open **Settings → Apps → Installed apps → HoverZoom → Uninstall**. Windows Installer stops the running process and preserves the TOML.
+[Download the latest Windows x64 MSI](https://github.com/wadud-abbasi/HoverZoom/releases/latest) and run it. It installs for the current user in `%LOCALAPPDATA%\HoverZoom`, starts HoverZoom and registers it for sign-in. To remove it, open **Settings → Apps → Installed apps → HoverZoom → Uninstall**. Windows Installer stops the running process and preserves the TOML.
 
 **Compatibility** — Pointer mode uses an undocumented Windows 11 interface tested on build 26300. Use `monitor = "all"` for the documented desktop-wide API. In testing, a Windows session refused new magnification requests after an earlier process exited without clearing its per-monitor transforms. The same build passed on a fresh, isolated desktop. A successful installation does not establish that Windows has accepted a zoom request.
 
 ## Controls
 
-Click or right-click the blue **HoverZoom** tray icon. If Windows puts it under **^** by the clock, drag it onto the taskbar to keep it visible. The menu shows the current zoom level and pointer speed. Choose a preset, switch between hold and toggle, restrict zoom to one monitor, hide the pointer, or enable wheel zoom. Opening the menu ends any active zoom.
+Hold **F13** to zoom at the pointer. Scroll to adjust the level and release to zoom out. **Escape** cancels zoom. The default level is 2×. Wheel input passes to other apps when zoom is off.
+
+| [Zoom level](docs/images/zoom-level.png) | [Pointer speed](docs/images/pointer-speed.png) |
+| --- | --- |
+| ![Zoom presets in the native tray menu with hold mode selected](docs/images/zoom-level.png) | ![Pointer speed presets with toggle mode and position lock enabled](docs/images/pointer-speed.png) |
+
+Click or right-click the blue **HoverZoom** tray icon to open the [tray menu](docs/images/tray-menu.png). If Windows puts it under **^** by the clock, drag it onto the taskbar to keep it visible. Choose a preset, switch between hold and toggle, restrict zoom to one monitor, hide the pointer, or enable wheel zoom. Opening the menu ends any active zoom.
 
 **Lock zoom position** keeps the view fixed where you started zooming. The mouse can move freely, and wheel zoom stays anchored to that original point. Each activation picks a new point. Leave this option unchecked for the view to follow the pointer.
 
 Changes are saved directly to the live TOML. **Edit Configurations** opens it in Notepad for custom values and key bindings. **Restart HoverZoom** saves pending changes, restores the pointer and relaunches the app with the current TOML. It leaves your Windows session running. **Exit HoverZoom** stops the app until the next launch.
-
-Hold F13 to zoom where the pointer is. Turn the wheel to change the level, then release to zoom out. Escape cancels zoom. The default level is 2×. Wheel input passes to other apps when zoom is off.
 
 Use any keyboard or device that emits normal Windows button events. For a programmable button, choose a plain key assignment that sends down on press and up on release. A tap-only macro works with toggle mode. Device mappings are separate. The executable and installer do not use vendor software, drivers, or profile files.
 
